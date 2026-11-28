@@ -1,0 +1,3 @@
+{
+  "app": "mvn -q -f infrastructure/pom.xml compile exec:java"
+}

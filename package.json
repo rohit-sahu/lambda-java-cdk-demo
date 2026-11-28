@@ -1,0 +1,15 @@
+{
+  "name": "lambda-java-cdk-demo",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "build": "mvn verify",
+    "synth": "cdk synth",
+    "diff": "cdk diff",
+    "deploy": "cdk deploy",
+    "destroy": "cdk destroy"
+  },
+  "devDependencies": {
+    "aws-cdk": "2.1020.0"
+  }
+}

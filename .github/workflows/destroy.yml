@@ -1,0 +1,69 @@
+name: Destroy environment
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: Environment to destroy
+        required: true
+        type: choice
+        options:
+          - dev
+          - stage
+          - production
+      scope:
+        description: Bootstrap deletion is destructive and must only be used for a dedicated bootstrap stack
+        required: true
+        type: choice
+        options:
+          - application-only
+          - application-and-bootstrap
+      confirmation:
+        description: "Type environment/account-id/region/DELETE or environment/account-id/region/DELETE-BOOTSTRAP"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: CI-refs/heads/main
+  cancel-in-progress: false
+
+jobs:
+  destroy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate target and confirmation
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          SCOPE: ${{ inputs.scope }}
+          CONFIRMATION: ${{ inputs.confirmation }}
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+          REGION: ${{ vars.AWS_REGION }}
+          ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+        run: |
+          case "$ENVIRONMENT" in dev|stage|production) ;; *) echo "Invalid environment" >&2; exit 1 ;; esac
+          [[ "$ACCOUNT_ID" =~ ^[0-9]{12}$ && -n "$REGION" && -n "$ROLE_ARN" ]] || { echo "Configure AWS_ACCOUNT_ID, AWS_REGION and AWS_ROLE_ARN for this environment" >&2; exit 1; }
+          case "$SCOPE" in
+            application-only) action=DELETE ;;
+            application-and-bootstrap) action=DELETE-BOOTSTRAP ;;
+            *) echo "Invalid scope" >&2; exit 1 ;;
+          esac
+          [[ "$CONFIRMATION" == "$ENVIRONMENT/$ACCOUNT_ID/$REGION/$action" ]] || { echo "Confirmation does not match the selected environment, account, region and scope" >&2; exit 1; }
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          allowed-account-ids: ${{ vars.AWS_ACCOUNT_ID }}
+      - name: Delete CloudFormation resources
+        env:
+          SCOPE: ${{ inputs.scope }}
+          ACCOUNT_ID: ${{ vars.AWS_ACCOUNT_ID }}
+        run: python3 scripts/destroy.py
